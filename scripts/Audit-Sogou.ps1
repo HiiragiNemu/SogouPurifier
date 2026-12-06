@@ -25,7 +25,8 @@ $sgVerDir = if ($sgVer -and (Test-Path (Join-Path $sgRoot $sgVer))) { Join-Path 
 }
 $sgComp = Join-Path $sgRoot 'Components'
 $pdRoot = Join-Path $env:ProgramData 'SogouInput'
-$llRoot = Join-Path $env:USERPROFILE 'AppData\LocalLow\SogouPY'
+$llRoot      = Join-Path $env:USERPROFILE 'AppData\LocalLow\SogouPY'
+$llUsersRoot = Join-Path $env:USERPROFILE 'AppData\LocalLow\SogouPY.users'
 
 function Measure-DirMB {
     param([string]$P)
@@ -62,9 +63,19 @@ Write-Host "`n[2] ProgramData 广告缓存 & 本地生成式 AI 大模型:" -For
 $aiMB = Measure-DirMB -P (Join-Path $llRoot 'models\gen_f2_v1_g1')
 $seMB = Measure-DirMB -P (Join-Path $pdRoot 'shell_ext')
 $cfMB = Measure-DirMB -P (Join-Path $pdRoot 'SGCefCache')
-Write-Host ("  gen_f2_v1_g1 (AI模型) : {0,7:N2} MB" -f $aiMB)
-Write-Host ("  ProgramData\shell_ext : {0,7:N2} MB" -f $seMB)
-Write-Host ("  ProgramData\SGCefCache: {0,7:N2} MB" -f $cfMB)
+Write-Host ("  SogouPY\gen_f2_v1_g1   : {0,7:N2} MB" -f $aiMB)
+if (Test-Path -LiteralPath $llUsersRoot) {
+    $uAiMB = 0
+    $uPicMB = 0
+    Get-ChildItem -LiteralPath $llUsersRoot -Directory | ForEach-Object {
+        $uAiMB  += Measure-DirMB -P (Join-Path $_.FullName 'models\gen_f2_v1_g1')
+        $uPicMB += Measure-DirMB -P (Join-Path $_.FullName 'Components\Picface')
+    }
+    Write-Host ("  SogouPY.users AI 模型#2: {0,7:N2} MB" -f $uAiMB)
+    Write-Host ("  SogouPY.users Picface  : {0,7:N2} MB" -f $uPicMB)
+}
+Write-Host ("  ProgramData\shell_ext  : {0,7:N2} MB" -f $seMB)
+Write-Host ("  ProgramData\SGCefCache : {0,7:N2} MB" -f $cfMB)
 
 Write-Host "`n[3] 正在运行的搜狗进程与内存:" -ForegroundColor Cyan
 $sgProcs = Get-Process | Where-Object { $_.ProcessName -match 'sogou|sgtool|pinyin|biz_helper' }

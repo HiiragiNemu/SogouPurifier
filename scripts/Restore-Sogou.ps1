@@ -55,7 +55,8 @@ $sgVerDir = if ($sgVer -and (Test-Path (Join-Path $sgRoot $sgVer))) { Join-Path 
 $sgComp   = Join-Path $sgRoot 'Components'
 $sgExeDir = Join-Path $sgRoot 'SogouExe'
 $pdRoot   = Join-Path $env:ProgramData 'SogouInput'
-$llRoot   = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY'
+$llRoot      = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY'
+$llUsersRoot = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY.users'
 
 Write-Host "[*] 正在从备份还原: $($latest.FullName)" -ForegroundColor Cyan
 
@@ -97,6 +98,28 @@ foreach ($sub in @('models\gen_f2_v1_g1', 'Popup')) {
         }
         Move-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
         Write-Host "    [+] 已还原: $dst" -ForegroundColor Green
+    }
+}
+
+# 解锁并还原 SogouPY.users\<uid> 下的模型与组件目录
+if (Test-Path -LiteralPath $llUsersRoot) {
+    Get-ChildItem -LiteralPath $llUsersRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        $uidName = $_.Name
+        $uidPath = $_.FullName
+        foreach ($sub in @('models\gen_f2_v1_g1', 'Components\Picface', 'Popup')) {
+            $dst = Join-Path $uidPath $sub
+            if (Test-Path -LiteralPath $dst) {
+                & icacls $dst /remove:d "*S-1-1-0" /T /Q 2>$null | Out-Null
+            }
+            $src = Join-Path $latest.FullName "LocalLowUsers\$uidName\$sub"
+            if (Test-Path -LiteralPath $src) {
+                if (Test-Path -LiteralPath $dst) {
+                    Remove-Item -LiteralPath $dst -Recurse -Force -ErrorAction SilentlyContinue
+                }
+                Move-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
+                Write-Host "    [+] 已还原: $dst" -ForegroundColor Green
+            }
+        }
     }
 }
 

@@ -12,15 +12,15 @@
 
 ## 为什么要净化官方搜狗输入法？
 
-对官方版搜狗输入法 v16.10 实机剖析发现，一款拼音输入法竟然携带了 **约 1.6 GB 与打字完全无关的捆绑模块**，且会引发严重卡顿与资源浪费：
+对官方版搜狗输入法 v16.10 实机剖析发现，一款拼音输入法竟然携带了 **约 1.6 – 2.3 GB 与打字完全无关的捆绑模块**（登录账号后还会在 `SogouPY.users` 中再藏第二份 `~666 MB` 生成式 AI 模型），且会引发严重卡顿与资源浪费：
 
 | 问题现象 | 实测根源 | 净化后效果 |
 |---|---|---|
 | **浏览器（Chrome/Edge）、资源管理器偶发假死** | 搜狗向几乎所有 GUI 进程直接注入 **6 个垃圾组件 DLL**（`ai_voice_input_bundle64.dll`、`ichat_bundle64.dll`、`isgpet_bundle64.dll`、`PicFace64.dll`、`systembeautify_bundle64.dll` + 资源管理器 `biz_shellext64.dll`），并在主 UI 进程常驻多个线程与 UIAutomation 钩子 | **0 垃圾 DLL 注入**，仅保留核心输入法引擎 `SogouPY.ime` / `SogouTSF.ime` |
-| **后台白吃 500–600 MB 内存** | `SogouCloud.exe` 强制加载 `427 MB` 本地生成式 AI 大模型（`models\gen_f2_v1_g1\*.xnet`）+ 搜索候选 + 遥测 SDK，手动结束几秒内自动拉起 | 内存直降至 **~45–50 MB**（仅按需运行 `SGTool.exe`） |
+| **后台白吃 500–600 MB 内存** | `SogouCloud.exe` 强制加载本地生成式 AI 大模型（`SogouPY\models\gen_f2_v1_g1` `427 MB`，登录账号后还会在 `SogouPY.users\<uid>\models\gen_f2_v1_g1` **再藏第二份含 mmap 缓存的 `666 MB` 副本**）+ 搜索候选 + 遥测 SDK，手动结束几秒内自动拉起 | 内存直降至 **~45–50 MB**（仅按需运行 `SGTool.exe`），两处 AI 模型均物理删除并加防写锁 |
 | **右键菜单被塞入“压缩/清理/看图/壁纸”广告** | `biz_center` 在注册表植入带 4 个前置空格的隐藏键 `    sgshellext`，连带 `85 MB` miniblink + Qt 外壳插件注入 `explorer.exe` | **彻底卸载并清除注册表项与 CLSID** |
 | **删完没几天自己又下回来了** | `PinyinUp.exe` + `SogouComMgr.exe` + `SogouImeRepair.exe` + `shiply.dll`（腾讯热更）+ `sogou_torrent.dll`（BT下载）+ 被剥夺管理员 ACL 的自保目录 `SogouExe` | **物理清除全部自更新/热更/自保程序 + `Deny Write` 目录写锁 + 删除 `SogouSvc` 服务** |
-| **磁盘白占 ~1.6 GB** | `ai_voice_input`(408MB) + `gen_f2_v1_g1`(427MB) + `SGRender`(132MB) + `biz_center`(108MB) + `IChat`(97MB) + `shell_ext`(86MB) + `SGCefCache`(66MB) + `isgpet`(58MB) + `HandInput`(45MB) + `game_center`(22MB) 等 | **释放 ~1.6 GB 磁盘空间** |
+| **磁盘白占 1.6–2.3 GB** | `ai_voice_input`(408MB) + `gen_f2_v1_g1` 双副本(427MB + 账号目录 666MB) + `SGRender`(132MB) + `biz_center`(108MB) + `IChat`(97MB) + `shell_ext`(86MB) + `SGCefCache`(66MB) + `isgpet`(58MB) + `HandInput`(45MB) + `game_center`(22MB) 等 | **释放 ~1.6–2.3 GB 磁盘空间** |
 
 ---
 

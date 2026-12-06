@@ -136,7 +136,8 @@ if ($sgVer -and (Test-Path (Join-Path $sgRoot $sgVer))) {
 $sgComp   = Join-Path $sgRoot 'Components'
 $sgExeDir = Join-Path $sgRoot 'SogouExe'
 $pdRoot   = Join-Path $env:ProgramData 'SogouInput'
-$llRoot   = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY'
+$llRoot      = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY'
+$llUsersRoot = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY.users'
 
 $backupRoot = Join-Path $env:ProgramData 'SogouPurifierBackup'
 $backupDir  = Join-Path $backupRoot (Get-Date -Format 'yyyyMMdd-HHmmss')
@@ -583,10 +584,11 @@ if ($sgVerDir -and (Test-Path -LiteralPath $sgVerDir)) {
 }
 
 # ==============================================================================
-# Step 5: 清理 ProgramData 广告/外壳缓存 & 用户目录 427 MB 本地生成式 AI 大模型
-#         （100% 保护个人词库 sgim_gd_usr*.bin、细胞词库 scd、登录态 FastPassport.ini）
+# Step 5: 清理 ProgramData 广告/外壳缓存 & 两处隐藏本地生成式 AI 大模型
+#         （SogouPY\models\gen_f2_v1_g1 + SogouPY.users\*\models\gen_f2_v1_g1，
+#           100% 保护个人词库 sgim_*.bin、细胞词库 scd、lang_f2_v2 与登录态）
 # ==============================================================================
-Write-Host "`n[5/7] 清理 ProgramData 广告缓存与 427 MB 本地生成式 AI 模型（完整保留个人词库）..." -ForegroundColor Cyan
+Write-Host "`n[5/7] 清理 ProgramData 广告缓存与本地生成式 AI 模型（含账号目录隐藏副本，完整保留个人词库）..." -ForegroundColor Cyan
 $pdBloatDirs = @('shell_ext', 'SGCefCache', 'ShiplyUpdate', 'SGSysToast', 'SGBizConfig', 'imepop', 'StatusTipData', 'UrlGuideIcon', 'wangzairootdir', 'Components')
 foreach ($d in $pdBloatDirs) {
     $src = Join-Path $pdRoot $d
@@ -611,6 +613,27 @@ if (Test-Path -LiteralPath $llRoot) {
             Clear-TargetPath -Source $src -BackupSubRel "LocalLow\$sub"
         }
         Lock-EmptyDir -DirPath $src
+    }
+}
+
+# 登录账号目录 SogouPY.users\<uid>\ 下会暗藏第二份生成式 AI 模型及 mmap 缓存（~666 MB）与斗图缓存
+# 严格保留同账号目录下的 models\lang_f2_v2 与全部 sgim_*.bin 个人词库、phrases_sync_backup！
+if (Test-Path -LiteralPath $llUsersRoot) {
+    Get-ChildItem -LiteralPath $llUsersRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        $uidName = $_.Name
+        $uidPath = $_.FullName
+        foreach ($sub in @('models\gen_f2_v1_g1', 'Components\Picface', 'Popup')) {
+            $src = Join-Path $uidPath $sub
+            $parentDir = Split-Path -Parent $src
+            if (Test-Path -LiteralPath $src) {
+                if (-not $DryRun) { & icacls $src /remove:d "*S-1-1-0" /T /Q 2>$null | Out-Null }
+                Clear-TargetPath -Source $src -BackupSubRel "LocalLowUsers\$uidName\$sub"
+                Lock-EmptyDir -DirPath $src
+            } elseif (($sub -eq 'models\gen_f2_v1_g1') -and (Test-Path -LiteralPath $parentDir)) {
+                # 即使当前尚未下载，也预先创建空目录并施加 Deny Write 锁防止日后静默下回
+                Lock-EmptyDir -DirPath $src
+            }
+        }
     }
 }
 

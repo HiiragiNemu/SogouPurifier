@@ -22,14 +22,19 @@
 
 ## 2. 四处容易被忽略的隐蔽机制
 
-### 2.1 `SogouCloud.exe` 狂吃 500+ MB 内存的真相
-并非普通云候选占用，而是其自动下载并常驻加载了位于 `%USERPROFILE%\AppData\LocalLow\SogouPY\models\gen_f2_v1_g1\` 下的**本地生成式 AI 大模型**：
-- `xnet_enc_model.xnet`：`330.14 MB`
-- `xnet_dec_model.xnet`：`97.28 MB`
+### 2.1 `SogouCloud.exe` 狂吃 500+ MB 内存与“双份隐藏 AI 模型”真相
+并非普通云候选占用，而是其自动下载并常驻加载了位于以下**两处目录**的本地生成式 AI 大模型（总计超 **1.09 GB**）：
+1. 默认配置目录：`%USERPROFILE%\AppData\LocalLow\SogouPY\models\gen_f2_v1_g1\`（约 `427.4 MB`）：
+   - `xnet_enc_model.xnet`：`330.14 MB`
+   - `xnet_dec_model.xnet`：`97.28 MB`
+2. **登录账号隐藏目录（极易漏网！）**：`%USERPROFILE%\AppData\LocalLow\SogouPY.users\<账号ID>\models\gen_f2_v1_g1\`（约 **`666.1 MB`**）：
+   - 完整再存一份 `xnet_enc_model.xnet`（`330.14 MB`）+ `xnet_dec_model.xnet`（`97.28 MB`）+ `sentencepiece*.model`
+   - 额外再生成 `mmap\<版本号>\tmp_enc / tmp_dec` 内存映射文件（约 `235 MB`）
+   - 同账号目录下还会缓存 `Components\Picface\` 斗图包（约 `5.8 MB`）
 
 与此同时，`SogouPY.ime` 内置了守护机制（`EnableCloudProcessProtect`），单纯在任务管理器结束 `SogouCloud.exe` 后数秒内即会被重新拉起并立刻吃回 500+ MB 内存。
 
-> 注意：同目录下的 `models\lang_f2_v2\`（约 `7.8 MB`）是轻量本地拼音语言模型，**应当保留**以维持本地整句输入准确率。
+> 注意：两处 `models\` 目录下的 `lang_f2_v2\`（轻量本地拼音语言模型与 mmap 缓存）及账号目录下的全部 `sgim_*.bin` / `phrases_sync_backup\` **均会 100% 完整保留**，不影响本地整句准确率与云词库同步。
 
 ### 2.2 Explorer 隐藏右键菜单（前置空格排序技巧）
 `biz_center` 在注册表以下 4 个位置注册了以 **4 个前置空格** 开头的键名（用于在注册表与菜单排序中抢占顶部）：
@@ -72,7 +77,7 @@ icacls "C:\Program Files (x86)\SogouInput\SogouExe" /grant "*S-1-5-32-544:(OI)(C
 - 全部 12 个 `Components\*` 垃圾组件目录 + `SogouComMgr.exe` + `crashrpt.exe` + 加密版 `ComponentConfig.ini`
 - 版本目录中 31 个无用 EXE/DLL：`PinyinUp.exe`、`SogouImeRepair.exe`、`Install64.exe`、`userNetSchedule.exe`、`SGBizLauncher.exe`、`SGSmartAssistant.exe`、`SGIGuideHelper.exe`、`SGMyInput.exe`、`SGKaomoji.exe`、`SGWebRender.exe`、`SGDownload.exe`、`SGWizard.exe`、`sgfeedbackhelper.exe`、`crashrpt.exe`、`screencapture.exe`、`SogouCloud.exe`、`SogouToolkits.exe`、`SogouToolkitsCore.dll`、`shiply.dll`（腾讯热更 SDK）、`sogou_torrent.dll`（BT 引擎）、`tab_sdk.dll`（腾讯实验下发 SDK）、`SGSpeechManage.dll`、`SGCurlHelper.dll`、`networkbase.dll`、`UserExportDll*.dll`、`SGDeviceModule.dll`、`beacon_sdk64.dll`、`qimei64.dll`、`SearchCand*.dll`、`SGMiniBrowserHelperHost.dll`
 - `SogouExe\` 下的 `SogouExe.exe`、`SogouSvc.exe`、`HWSignatureEx.dll` 及系统服务 `SogouSvc`
-- `ProgramData\SogouInput\` 下 10 个广告/外壳/热更目录 + `LocalLow\SogouPY\models\gen_f2_v1_g1` + `Popup`
+- `ProgramData\SogouInput\` 下 10 个广告/外壳/热更目录 + `LocalLow\SogouPY\models\gen_f2_v1_g1` + `LocalLow\SogouPY.users\*\models\gen_f2_v1_g1` + `LocalLow\SogouPY.users\*\Components\Picface` + `Popup`
 
 ---
 
