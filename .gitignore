@@ -1,0 +1,27 @@
+# Never commit proprietary binaries, dictionaries, backups, or personal configs
+*.exe
+*.dll
+*.ime
+*.sys
+*.bin
+*.dat
+*.scel
+*.xnet
+*.model
+*.reg
+*.log
+*.dmp
+*.zip
+*.7z
+
+# Backups & local scratch
+backups*/
+*Backup*/
+sogou-user-backup/
+env.ini
+FastPassport.ini
+ThirdPassport.ini
+PCStatistics.ini
+SmartInfoConfig.ini
+.DS_Store
+Thumbs.db
