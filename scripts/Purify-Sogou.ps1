@@ -569,6 +569,10 @@ if ($sgVerDir -and (Test-Path -LiteralPath $sgVerDir)) {
     if (-not $KeepCloud) {
         $bloatFiles += 'SogouCloud.exe'
     }
+    if (-not $DryRun) {
+        # 对版本根目录本身施加非继承防写锁，防止 SGTool 自修复静默写回 SogouCloud.exe / PinyinUp.exe 等模块（不影响 Data\ 等子目录读写）
+        & icacls $sgVerDir /remove:d "*S-1-1-0" /Q 2>$null | Out-Null
+    }
     foreach ($bf in $bloatFiles) {
         $fp = Join-Path $sgVerDir $bf
         if (Test-Path -LiteralPath $fp) {
@@ -580,6 +584,11 @@ if ($sgVerDir -and (Test-Path -LiteralPath $sgVerDir)) {
         if (Test-Path -LiteralPath $dp) {
             Clear-TargetPath -Source $dp -BackupSubRel "VersionDir\$bd"
         }
+    }
+    if (-not $DryRun) {
+        # 仅锁定版本根目录自身（不带 OI/CI），彻底封堵 SGTool 静默下回 SogouCloud.exe 导致缺 networkbase.dll 弹窗
+        & icacls $sgVerDir /deny "*S-1-1-0:(W,AD,WD)" /Q 2>$null | Out-Null
+        Write-Host "    [+] 已对版本根目录施加非继承防写锁（杜绝 SGTool 静默写回 SogouCloud.exe 等无用模块）" -ForegroundColor Green
     }
 }
 
@@ -696,8 +705,28 @@ $pureEnvSwitches = @{
     'SearchHover'                   = '0'
     'SearchDis'                     = '1'
     'HotExtDict'                    = '0'
+    'EnableStatusSkinPop'           = '0'
+    'CheckRepairFlag'               = '0'
+    'CheckRepairTime'               = '2147483647'
+    'CheckRepairPopTime'            = '2147483647'
 }
 Patch-Utf16Ini -IniPath $envIni -SectionName 'Setting' -Overrides $pureEnvSwitches
+
+# 同时对已登录搜狗账号目录 SogouPY.users\*\env.ini 写入纯净开关（登录账号后搜狗优先读取此文件，不改会继续触发自修复/云候选/广告）
+if (Test-Path -LiteralPath $llUsersRoot) {
+    Get-ChildItem -LiteralPath $llUsersRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        $userEnvIni = Join-Path $_.FullName 'env.ini'
+        if (Test-Path -LiteralPath $userEnvIni) {
+            if (-not $DryRun -and -not $Purge) {
+                $uBk = Join-Path $backupDir ("UserConfig\users_" + $_.Name)
+                New-Item -ItemType Directory -Path $uBk -Force | Out-Null
+                Copy-Item -LiteralPath $userEnvIni -Destination (Join-Path $uBk 'env.ini') -Force
+            }
+            Patch-Utf16Ini -IniPath $userEnvIni -SectionName 'Setting' -Overrides $pureEnvSwitches
+            Write-Host "    [+] 已同步写入账号配置文件: $userEnvIni" -ForegroundColor Green
+        }
+    }
+}
 
 if (Test-Path -LiteralPath $ccIni) {
     $ccOverrides = @{

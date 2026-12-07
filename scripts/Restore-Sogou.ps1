@@ -61,8 +61,8 @@ $llUsersRoot = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY.users'
 Write-Host "[*] 正在从备份还原: $($latest.FullName)" -ForegroundColor Cyan
 
 # 解锁顶层写保护
-foreach ($lockDir in @($sgComp, $sgExeDir, $pdRoot)) {
-    if (Test-Path -LiteralPath $lockDir) {
+foreach ($lockDir in @($sgComp, $sgExeDir, $sgVerDir, $pdRoot)) {
+    if ($lockDir -and (Test-Path -LiteralPath $lockDir)) {
         & icacls $lockDir /remove:d "*S-1-1-0" /T /Q 2>$null | Out-Null
     }
 }
@@ -127,6 +127,16 @@ if (Test-Path -LiteralPath $llUsersRoot) {
 $userBk = Join-Path $latest.FullName 'UserConfig'
 if (Test-Path -LiteralPath (Join-Path $userBk 'env.ini')) {
     Copy-Item -LiteralPath (Join-Path $userBk 'env.ini') -Destination (Join-Path $llRoot 'env.ini') -Force
+}
+if (Test-Path -LiteralPath $userBk) {
+    Get-ChildItem -LiteralPath $userBk -Directory -Filter 'users_*' -ErrorAction SilentlyContinue | ForEach-Object {
+        $uid = $_.Name -replace '^users_', ''
+        $srcU = Join-Path $_.FullName 'env.ini'
+        $dstU = Join-Path (Join-Path $llUsersRoot $uid) 'env.ini'
+        if ((Test-Path -LiteralPath $srcU) -and (Test-Path -LiteralPath (Split-Path -Parent $dstU))) {
+            Copy-Item -LiteralPath $srcU -Destination $dstU -Force
+        }
+    }
 }
 if (Test-Path -LiteralPath (Join-Path $userBk 'ComponentConfig.ini')) {
     $cc = Join-Path $llRoot 'Components\ComponentConfig.ini'

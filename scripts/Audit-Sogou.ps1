@@ -115,4 +115,10 @@ foreach ($k in @(
 Write-Host ("  Explorer 右键广告扩展 : {0}" -f $(if ($ctxHit) { '存在残留' } else { '已彻底清除' }))
 $fwBlockTool = Get-NetFirewallRule -DisplayName 'SogouPurifier-Block-SGTool','Sogou-Block-Outbound-SGTool'
 Write-Host ("  账号词库同步 (SGTool) : {0}" -f $(if ($fwBlockTool) { '已被防火墙拦截 (纯离线模式)' } else { '已放行 (可正常同步个人词库)' }))
+$cloudExe = if ($sgVerDir) { Join-Path $sgVerDir 'SogouCloud.exe' } else { $null }
+$verLocked = $false
+if ($sgVerDir -and (Test-Path -LiteralPath $sgVerDir)) {
+    $verLocked = [bool]((Get-Acl -LiteralPath $sgVerDir).Access | Where-Object { $_.AccessControlType -eq 'Deny' -and $_.FileSystemRights -match 'Write' })
+}
+Write-Host ("  SogouCloud / 版本目录 : {0} | 版本根目录锁: {1}" -f $(if ($cloudExe -and (Test-Path -LiteralPath $cloudExe)) { '存在 SogouCloud.exe (可能回血)' } else { '纯净无回血' }), $(if ($verLocked) { '已锁' } else { '未锁' }))
 Write-Host "==================================================================" -ForegroundColor Cyan
