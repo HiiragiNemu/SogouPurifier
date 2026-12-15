@@ -8,7 +8,7 @@
     兼容 Windows PowerShell 5.1 与 PowerShell 7+，无需 Python 等第三方依赖。
 
     主要作用：
-      1. 关闭 43 项官方隐藏开关（UTF-16LE 无损修改 env.ini 与 ComponentConfig.ini，保留打字习惯与词库同步状态）
+      1. 关闭 47 项官方隐藏开关（UTF-16LE 无损双写 SogouPY\env.ini 与账号目录 SogouPY.users\*\env.ini，含零点自修复弹窗封印，保留打字习惯与词库同步）
       2. 移除 12 个垃圾/AI/宠物/游戏/广告/外壳组件（停止向 Chrome、Explorer、QQ 等软件注入 6 个垃圾 DLL）
       3. 卸载并清理 Explorer 隐藏右键广告扩展（biz_shellext64.dll / sgshellext）
       4. 夺回被搜狗自保剥夺权限的 SogouExe 目录，移除 SogouExe.exe / SogouSvc.exe 并彻底删除 SogouSvc 服务
@@ -285,8 +285,8 @@ function Lock-EmptyDir {
         Write-Host ("    [~] 目录暂存 {0} 个旧映射文件待重启删除，跳过本次目录加锁（重启后自动清空，可再跑一次加锁）: {1}" -f $left.Count, $DirPath) -ForegroundColor Yellow
         return
     }
-    # 拒绝 Everyone 写入/新建文件/新建子目录，防止搜狗任何组件静默回血
-    & icacls $DirPath /deny "*S-1-1-0:(OI)(CI)(W,AD,WD)" /Q 2>$null | Out-Null
+    # 拒绝 Everyone 写入/新建文件/新建子目录（使用 WD,AD,WEA,WA 避免 icacls (W) 附带 Deny Synchronize 导致资源管理器无法浏览目录）
+    & icacls $DirPath /deny "*S-1-1-0:(OI)(CI)(WD,AD,WEA,WA)" /Q 2>$null | Out-Null
 }
 
 function Patch-Utf16Ini {
@@ -504,8 +504,8 @@ if (Test-Path -LiteralPath $sgComp) {
         }
     }
     if (-not $DryRun) {
-        # 锁定 Components 根目录禁止新建任何文件/插件目录
-        & icacls $sgComp /deny "*S-1-1-0:(W,AD,WD)" /Q 2>$null | Out-Null
+        # 锁定 Components 根目录禁止新建任何文件/插件目录（不附带 Deny Synchronize，保留正常目录浏览）
+        & icacls $sgComp /deny "*S-1-1-0:(WD,AD,WEA,WA)" /Q 2>$null | Out-Null
         Write-Host "    [+] 已锁定 Components 根目录与全部 12 个子目录（禁止写回/静默下载）" -ForegroundColor Green
     }
 }
@@ -586,8 +586,8 @@ if ($sgVerDir -and (Test-Path -LiteralPath $sgVerDir)) {
         }
     }
     if (-not $DryRun) {
-        # 仅锁定版本根目录自身（不带 OI/CI），彻底封堵 SGTool 静默下回 SogouCloud.exe 导致缺 networkbase.dll 弹窗
-        & icacls $sgVerDir /deny "*S-1-1-0:(W,AD,WD)" /Q 2>$null | Out-Null
+        # 仅锁定版本根目录自身（不带 OI/CI，且用 WD,AD,WEA,WA 避免 Deny Synchronize 阻断目录浏览），彻底封堵 SGTool 静默下回 SogouCloud.exe 导致缺 networkbase.dll 弹窗
+        & icacls $sgVerDir /deny "*S-1-1-0:(WD,AD,WEA,WA)" /Q 2>$null | Out-Null
         Write-Host "    [+] 已对版本根目录施加非继承防写锁（杜绝 SGTool 静默写回 SogouCloud.exe 等无用模块）" -ForegroundColor Green
     }
 }
@@ -647,7 +647,7 @@ if (Test-Path -LiteralPath $llUsersRoot) {
 }
 
 # ==============================================================================
-# Step 6: 无损写入 43 项官方纯净开关（UTF-16LE 保留原编码、保留词库同步与打字设置）
+# Step 6: 无损写入 47 项官方纯净开关（UTF-16LE 保留原编码、双写账号目录 env.ini、保留词库同步与打字设置）
 # ==============================================================================
 Write-Host "`n[6/7] 写入官方纯净打字配置（env.ini / ComponentConfig.ini / 注册表）..." -ForegroundColor Cyan
 $envIni = Join-Path $llRoot 'env.ini'
@@ -761,7 +761,7 @@ if (-not $DryRun) {
             }
         }
     }
-    Write-Host "    [+] 已应用 43 项纯净开关并清理 HKLM 推广路径" -ForegroundColor Green
+    Write-Host "    [+] 已应用 47 项纯净开关（含账号目录 env.ini 与自修复弹窗封印）并清理 HKLM 推广路径" -ForegroundColor Green
 }
 
 # ==============================================================================

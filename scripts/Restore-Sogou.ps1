@@ -1,9 +1,12 @@
 ﻿<#
 .SYNOPSIS
-    Restore-Sogou - 从 SogouPurifierBackup 备份一键无损还原搜狗输入法（兼容 PS 5.1 / PS 7+）
+    Restore-Sogou - 从 SogouPurifierBackup 备份一键无损还原搜狗输入法，或仅解除全部防写锁（兼容 PS 5.1 / PS 7+）
+.PARAMETER UnlockOnly
+    仅解除 SogouPurifier 施加的全部目录防写锁、只读标记与防火墙规则（适用于 -Purge 物理清除后准备覆盖重装或官方卸载）。
 #>
 [CmdletBinding()]
 param(
+    [switch]$UnlockOnly,
     [string]$UserProfilePath = ''
 )
 
@@ -27,15 +30,10 @@ $identity  = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     $shellExe = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
-    Start-Process -FilePath $shellExe -Verb RunAs -ArgumentList @('-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-UserProfilePath', "`"$UserProfilePath`"")
+    $argList  = @('-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-UserProfilePath', "`"$UserProfilePath`"")
+    if ($UnlockOnly) { $argList += '-UnlockOnly' }
+    Start-Process -FilePath $shellExe -Verb RunAs -ArgumentList $argList
     exit 0
-}
-
-$backupRoot = Join-Path $env:ProgramData 'SogouPurifierBackup'
-$latest = Get-ChildItem -LiteralPath $backupRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
-if (-not $latest) {
-    Write-Host "[!] 未找到备份目录 $backupRoot（若当时使用了 -Purge 物理删除模式，可直接重装官方包还原）。" -ForegroundColor Red
-    exit 1
 }
 
 # 探测安装目录与版本目录
@@ -58,14 +56,31 @@ $pdRoot   = Join-Path $env:ProgramData 'SogouInput'
 $llRoot      = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY'
 $llUsersRoot = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY.users'
 
-Write-Host "[*] 正在从备份还原: $($latest.FullName)" -ForegroundColor Cyan
-
-# 解锁顶层写保护
-foreach ($lockDir in @($sgComp, $sgExeDir, $sgVerDir, $pdRoot)) {
+# 先统一解除所有目录防写锁与只读属性
+foreach ($lockDir in @($sgComp, $sgExeDir, $sgVerDir, $pdRoot, $llRoot, $llUsersRoot)) {
     if ($lockDir -and (Test-Path -LiteralPath $lockDir)) {
         & icacls $lockDir /remove:d "*S-1-1-0" /T /Q 2>$null | Out-Null
     }
 }
+$ccUnlock = Join-Path $llRoot 'Components\ComponentConfig.ini'
+if (Test-Path -LiteralPath $ccUnlock) { (Get-Item -LiteralPath $ccUnlock -Force).IsReadOnly = $false }
+
+if ($UnlockOnly) {
+    foreach ($rule in @('SogouPurifier-Block-SGTool', 'SogouPurifier-Block-ImeBroker32', 'SogouPurifier-Block-ImeBroker64')) {
+        Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
+    }
+    Write-Host "[+] 已解除全部目录防写锁、只读标记与防火墙拦截规则（现在可直接覆盖安装官方搜狗安装包或正常卸载）。" -ForegroundColor Green
+    exit 0
+}
+
+$backupRoot = Join-Path $env:ProgramData 'SogouPurifierBackup'
+$latest = Get-ChildItem -LiteralPath $backupRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+if (-not $latest) {
+    Write-Host "[!] 未找到备份目录 $backupRoot（若当时使用了 -Purge 物理删除模式，防写锁现已自动解除，可直接运行官方安装包覆盖还原或正常卸载）。" -ForegroundColor Yellow
+    exit 1
+}
+
+Write-Host "[*] 正在从备份还原: $($latest.FullName)" -ForegroundColor Cyan
 
 function Restore-FolderContents {
     param([string]$BackupSub, [string]$TargetBase)

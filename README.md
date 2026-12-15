@@ -19,7 +19,7 @@
 | **浏览器（Chrome/Edge）、资源管理器偶发假死** | 搜狗向几乎所有 GUI 进程直接注入 **6 个垃圾组件 DLL**（`ai_voice_input_bundle64.dll`、`ichat_bundle64.dll`、`isgpet_bundle64.dll`、`PicFace64.dll`、`systembeautify_bundle64.dll` + 资源管理器 `biz_shellext64.dll`），并在主 UI 进程常驻多个线程与 UIAutomation 钩子 | **0 垃圾 DLL 注入**，仅保留核心输入法引擎 `SogouPY.ime` / `SogouTSF.ime` |
 | **后台白吃 500–600 MB 内存** | `SogouCloud.exe` 强制加载本地生成式 AI 大模型（`SogouPY\models\gen_f2_v1_g1` `427 MB`，登录账号后还会在 `SogouPY.users\<uid>\models\gen_f2_v1_g1` **再藏第二份含 mmap 缓存的 `666 MB` 副本**）+ 搜索候选 + 遥测 SDK，手动结束几秒内自动拉起 | 内存直降至 **~45–50 MB**（仅按需运行 `SGTool.exe`），两处 AI 模型均物理删除并加防写锁 |
 | **右键菜单被塞入“压缩/清理/看图/壁纸”广告** | `biz_center` 在注册表植入带 4 个前置空格的隐藏键 `    sgshellext`，连带 `85 MB` miniblink + Qt 外壳插件注入 `explorer.exe` | **彻底卸载并清除注册表项与 CLSID** |
-| **删完没几天自己又下回来了** | `PinyinUp.exe` + `SogouComMgr.exe` + `SogouImeRepair.exe` + `shiply.dll`（腾讯热更）+ `sogou_torrent.dll`（BT下载）+ 被剥夺管理员 ACL 的自保目录 `SogouExe` | **物理清除全部自更新/热更/自保程序 + `Deny Write` 目录写锁 + 删除 `SogouSvc` 服务** |
+| **删完没几天自己又下回来了 / 零点弹缺 `networkbase.dll` 报错** | `PinyinUp.exe` + `SogouComMgr.exe` + `SogouImeRepair.exe` + `shiply.dll`（腾讯热更）+ `sogou_torrent.dll`（BT下载）+ 被剥夺管理员 ACL 的 `SogouExe` + **登录账号后 `SogouPY.users\<uid>\env.ini` 独立覆盖触发 `SGTool` 静默写回残缺 `SogouCloud.exe`** | **物理清除全部自更新/热更/自保程序 + 同步双写账号目录 `env.ini` 封印自修复 + 版本根目录与组件目录无副作用 `Deny Write` 写锁 + 删除 `SogouSvc` 服务** |
 | **磁盘白占 1.6–2.3 GB** | `ai_voice_input`(408MB) + `gen_f2_v1_g1` 双副本(427MB + 账号目录 666MB) + `SGRender`(132MB) + `biz_center`(108MB) + `IChat`(97MB) + `shell_ext`(86MB) + `SGCefCache`(66MB) + `isgpet`(58MB) + `HandInput`(45MB) + `game_center`(22MB) 等 | **释放 ~1.6–2.3 GB 磁盘空间** |
 
 ---
@@ -27,13 +27,15 @@
 ## 快速开始
 
 ### 方式一：一键图形菜单（推荐普通用户）
-1. 点击本页右上角 **Code → Download ZIP** 下载并解压（或 `git clone`）。
+1. 前往 [**Releases**](https://github.com/HiiragiNemu/SogouPurifier/releases) 下载最新压缩包（或点击本页右上角 **Code → Download ZIP**）并解压。
 2. 双击运行根目录下的 **`Purify-Sogou.bat`**，按提示输入数字即可：
    - **`1` 标准净化（推荐）**：移除所有垃圾/AI/广告/右键扩展并加防写锁，**保留个人词库与账号词库同步**，同时备份原文件至 `C:\ProgramData\SogouPurifierBackup`（随时可按 `6` 无损还原）。
    - **`2` 彻底物理清除**：直接物理删除不留 1.6 GB 备份（仍保留个人词库与账号词库同步）。
    - **`3` 纯离线物理清除**：物理彻底删除 + 防火墙拦截联网（完全离线零外联，同时关闭云词库同步）。
    - **`4` 仅体检扫描**：纯只读扫描，查看你电脑上的搜狗到底注入了多少 DLL、占了多少体积和内存。
    - **`5` 仅预览（DryRun）**：列出将会清理的所有路径，不做任何修改。
+   - **`6` 一键无损还原**：从标准净化的备份恢复搜狗输入法原样。
+   - **`7` 仅解除防写锁**：解除所有目录 `Deny Write` 写保护（方便覆盖重装官方版或正常卸载）。
 
 ### 方式二：PowerShell 命令行（适合进阶用户）
 兼容 **Windows PowerShell 5.1** 与 **PowerShell 7+**，无需安装 Python：
@@ -56,6 +58,9 @@
 
 # 6. 如需保留云候选（仍会清除 427MB AI模型与全部12个垃圾组件）
 .\scripts\Purify-Sogou.ps1 -KeepCloud
+
+# 7. 若曾使用 -Purge 物理清除，准备覆盖重装或卸载搜狗前一键解除全部防写锁
+.\scripts\Restore-Sogou.ps1 -UnlockOnly
 ```
 
 > 执行完成后**重启一次电脑**，让先前已被 Chrome / Explorer 映射到内存中的旧 DLL 彻底卸载（且处于重启删除队列中的旧 DLL 会自动物理清零）。重启后再运行 `.\scripts\Audit-Sogou.ps1`，即可看到 **0 垃圾组件、0 垃圾 DLL 注入**。
@@ -77,11 +82,12 @@
 
 ```text
 SogouPurifier/
-├── Purify-Sogou.bat              # 一键交互式菜单启动器
+├── Purify-Sogou.bat              # 纯 ASCII 零乱码启动器（兼容任意 Windows 代码页，自动调用交互菜单）
 ├── scripts/
-│   ├── Purify-Sogou.ps1          # 核心净化引擎（自动探测安装路径与版本、UTF-16LE 无损改配、ACL 加锁）
+│   ├── Menu-Sogou.ps1            # 交互式中文图形菜单（兼容 Windows PowerShell 5.1 / PowerShell 7+）
+│   ├── Purify-Sogou.ps1          # 核心净化引擎（自动探测安装路径与版本、UTF-16LE 双写改配、无副作用 ACL 加锁）
 │   ├── Audit-Sogou.ps1           # 净化前后只读体检工具（检测残留体积、进程内存、DLL 注入与同步状态）
-│   └── Restore-Sogou.ps1         # 一键无损还原工具（配合标准备份模式使用）
+│   └── Restore-Sogou.ps1         # 一键无损还原与防写锁解除工具（支持 -UnlockOnly）
 ├── docs/
 │   └── TECHNICAL_ANALYSIS.md     # 搜狗 v16 深度剖析、PE 依赖验证与 4 层防复发原理解析
 ├── LICENSE                       # MIT License
@@ -98,7 +104,7 @@ SogouPurifier/
    Windows 不允许从正在运行的进程里强行卸载已加载的 DLL。脚本已将旧文件移出或加入 `PendingFileRenameOperations` 重启删除队列，**重启一次电脑**后就会彻底变为 0 注入。
 2. **如果以后想彻底卸载搜狗或还原官方版怎么办？**
    - 标准模式净化后，运行 `.\scripts\Restore-Sogou.ps1` 即可完整还原；
-   - `-Purge` 物理清除模式仍完整保留了 `Uninstall\Uninstall.exe`，可直接从 Windows“应用和功能”正常卸载，或直接重装官方安装包（重装前运行 `Restore-Sogou.ps1` 或手动解除 `Components` 目录的 `Deny Write` 权限即可）。
+   - `-Purge` 物理清除模式仍完整保留了 `Uninstall\Uninstall.exe`；准备卸载或重装官方安装包前，只需在菜单按 **`7`**（或运行 `.\scripts\Restore-Sogou.ps1 -UnlockOnly`）一键解除目录防写锁即可正常卸载或覆盖安装。
 3. **支持哪些搜狗版本？**
    脚本自动从注册表探测安装路径与版本号目录，重点针对 **搜狗输入法 v16.x（实测 16.10.0.6125）** 精准验证，同时向后兼容 v14.x / v15.x 系列。
 

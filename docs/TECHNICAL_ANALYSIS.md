@@ -20,7 +20,7 @@
 
 ---
 
-## 2. 四处容易被忽略的隐蔽机制
+## 2. 五处容易被忽略的隐蔽机制
 
 ### 2.1 `SogouCloud.exe` 狂吃 500+ MB 内存与“双份隐藏 AI 模型”真相
 并非普通云候选占用，而是其自动下载并常驻加载了位于以下**两处目录**的本地生成式 AI 大模型（总计超 **1.09 GB**）：
@@ -57,7 +57,16 @@ icacls "C:\Program Files (x86)\SogouInput\SogouExe" /grant "*S-1-5-32-544:(OI)(C
 ### 2.4 `env.ini` 与 `ComponentConfig.ini` 必须保持 UTF-16LE 编码
 实测 `%USERPROFILE%\AppData\LocalLow\SogouPY\env.ini` 与 `Components\ComponentConfig.ini` 均为 **UTF-16LE with BOM (`FF FE`)** 编码（Windows `GetPrivateProfileStringW` 原生读取格式）。若使用 UTF-8 覆写会导致配置损坏或失效。
 
-`Purify-Sogou.ps1` 使用 `.NET System.Text.UnicodeEncoding($false, $true)` 无损读写原编码，精准写入从 `SogouPY.ime` 二进制中核验出的 **43 项官方开关**（如 `EnableComponent=0`、`EnableAdsDispatch=0`、`EnableCloudRequest=0`、`EnableCloudProcessProtect=0`、`EnablePetAutoRun=0`、`EnableWriteAssistant=0`、`EnableSearchSuggestion=0`、`AutoUpdate=0`、`PicFace=0` 等），同时完整保留用户的 `[SyncMode]` 节与全拼/词频/细胞词库设置。
+`Purify-Sogou.ps1` 使用 `.NET System.Text.UnicodeEncoding($false, $true)` 无损读写原编码，精准写入从 `SogouPY.ime` 二进制中核验出的 **47 项官方开关**（如 `EnableComponent=0`、`EnableAdsDispatch=0`、`EnableCloudRequest=0`、`EnableCloudProcessProtect=0`、`EnablePetAutoRun=0`、`EnableWriteAssistant=0`、`EnableSearchSuggestion=0`、`AutoUpdate=0`、`PicFace=0`、`CheckRepairFlag=0`、`CheckRepairTime=2147483647` 等），同时完整保留用户的 `[SyncMode]` 节与全拼/词频/细胞词库设置。
+
+### 2.5 登录账号后 `SogouPY.users\<uid>\env.ini` 覆盖与零点静默自修复回血陷阱
+当用户登录搜狗账号进行个人词库同步时，搜狗会优先读取 `%USERPROFILE%\AppData\LocalLow\SogouPY.users\<账号ID>\env.ini` 而非外层的 `SogouPY\env.ini`。若只修改外层 `env.ini`：
+- 账号目录内残留的 `CheckRepairFlag` / `EnableCloudRequest=1` 会在每日零点前后触发 `SGTool.exe` 的内置轻量校验，尝试单独把 `SogouCloud.exe` 静默写回版本根目录（`16.10.0.6125\`）；
+- 由于 `networkbase.dll` 已被清理，被单独下回的残缺 `SogouCloud.exe` 启动即弹出系统级“找不到 `networkbase.dll`”报错框。
+
+`Purify-Sogou.ps1` 通过**双重封堵**彻底解决此陷阱：
+1. 自动遍历 `SogouPY.users\*\env.ini`，同步写入全部 47 项 UTF-16LE 纯净开关（含 `CheckRepairFlag=0`、`CheckRepairTime=2147483647`、`CheckRepairPopTime=2147483647`）；
+2. 对版本根目录自身施加**非继承**写入拒绝规则 `icacls $sgVerDir /deny "*S-1-1-0:(WD,AD,WEA,WA)"`（不加 `(OI)(CI)` 以免影响 `Data\` 等子目录，且显式使用 `WD,AD,WEA,WA` 代替 `(W)`，避免 Windows `icacls` 自动附带 `Deny Synchronize` 导致资源管理器无法打开浏览该目录）。
 
 ---
 
@@ -83,7 +92,7 @@ icacls "C:\Program Files (x86)\SogouInput\SogouExe" /grant "*S-1-5-32-544:(OI)(C
 
 ## 4. 四层防复发机制
 
-1. **配置层**：UTF-16LE 写入 `EnableComponent=0`、`AutoUpdate=0`、`UpdateOption_AutoUpdate=0` 等 43 项官方开关，并将用户 `ComponentConfig.ini` 全部置 `0` 后设为只读。
+1. **配置层**：UTF-16LE 双写 `SogouPY\env.ini` 与 `SogouPY.users\*\env.ini` 共 47 项官方开关（含 `EnableComponent=0`、`AutoUpdate=0`、`CheckRepairFlag=0`、`CheckRepairTime=2147483647` 等），并将用户 `ComponentConfig.ini` 全部置 `0` 后设为只读。
 2. **文件层**：物理清除所有具备更新、热更、修复、下载能力的程序（`PinyinUp.exe`、`SogouComMgr.exe`、`SogouImeRepair.exe`、`Install64.exe`、`SGDownload.exe`、`userNetSchedule.exe`、`shiply.dll`、`sogou_torrent.dll`、`SogouExe.exe`、`SogouSvc.exe`）并删除 `SogouSvc` 服务。
-3. **ACL 权限层**：对 `Components\` 根目录、12 个垃圾组件空目录、`SogouExe\`、10 个 `ProgramData` 垃圾目录、`gen_f2_v1_g1` 与 `Popup` 施加 `icacls /deny "*S-1-1-0:(OI)(CI)(W,AD,WD)"`（拒绝 Everyone 写入与新建文件/目录），即便未来有残留进程尝试回写也会在内核层直接被拒绝。
+3. **ACL 权限层（无 `Deny Synchronize` 副作用）**：对 `Components\` 根目录、12 个垃圾组件空目录、`SogouExe\`、10 个 `ProgramData` 垃圾目录、两处 `gen_f2_v1_g1`、`Picface`、`Popup` 施加 `icacls /deny "*S-1-1-0:(OI)(CI)(WD,AD,WEA,WA)"`，并对版本根目录施加非继承 `icacls /deny "*S-1-1-0:(WD,AD,WEA,WA)"`——内核级封死一切回写与新建文件，同时完整保留资源管理器与体检脚本的正常目录读取浏览权限。
 4. **网络层（可选 `-OfflineMode`）**：默认拦截 `SogouImeBroker.exe` 后台外联、放行 `SGTool.exe` 以保留个人词库云同步；加上 `-OfflineMode` 后同步拦截 `SGTool.exe` 出站流量，实现彻底纯离线运行。
