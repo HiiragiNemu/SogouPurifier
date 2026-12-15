@@ -27,6 +27,7 @@ $sgComp = Join-Path $sgRoot 'Components'
 $pdRoot = Join-Path $env:ProgramData 'SogouInput'
 $llRoot      = Join-Path $env:USERPROFILE 'AppData\LocalLow\SogouPY'
 $llUsersRoot = Join-Path $env:USERPROFILE 'AppData\LocalLow\SogouPY.users'
+$userTmpRepair = Join-Path $env:USERPROFILE 'AppData\Local\Temp\sgrepairbackup'
 
 function Measure-DirMB {
     param([string]$P)
@@ -121,4 +122,10 @@ if ($sgVerDir -and (Test-Path -LiteralPath $sgVerDir)) {
     $verLocked = [bool]((Get-Acl -LiteralPath $sgVerDir).Access | Where-Object { $_.AccessControlType -eq 'Deny' -and $_.FileSystemRights -match 'Write' })
 }
 Write-Host ("  SogouCloud / 版本目录 : {0} | 版本根目录锁: {1}" -f $(if ($cloudExe -and (Test-Path -LiteralPath $cloudExe)) { '存在 SogouCloud.exe (可能回血)' } else { '纯净无回血' }), $(if ($verLocked) { '已锁' } else { '未锁' }))
+$tmpRepMB = Measure-DirMB -P $userTmpRepair
+$tmpRepLocked = $false
+if (Test-Path -LiteralPath $userTmpRepair) {
+    $tmpRepLocked = [bool]((Get-Acl -LiteralPath $userTmpRepair).Access | Where-Object { $_.AccessControlType -eq 'Deny' -and $_.FileSystemRights -match 'Write' })
+}
+Write-Host ("  自修复暂存区(Temp)    : {0:N2} MB | 防写锁: {1}" -f $tmpRepMB, $(if ($tmpRepLocked) { '已封堵' } else { '未锁' }))
 Write-Host "==================================================================" -ForegroundColor Cyan

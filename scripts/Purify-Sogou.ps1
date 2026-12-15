@@ -138,6 +138,7 @@ $sgExeDir = Join-Path $sgRoot 'SogouExe'
 $pdRoot   = Join-Path $env:ProgramData 'SogouInput'
 $llRoot      = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY'
 $llUsersRoot = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY.users'
+$userTmpRepair = Join-Path $UserProfilePath 'AppData\Local\Temp\sgrepairbackup'
 
 $backupRoot = Join-Path $env:ProgramData 'SogouPurifierBackup'
 $backupDir  = Join-Path $backupRoot (Get-Date -Format 'yyyyMMdd-HHmmss')
@@ -622,6 +623,19 @@ if (Test-Path -LiteralPath $llRoot) {
             Clear-TargetPath -Source $src -BackupSubRel "LocalLow\$sub"
         }
         Lock-EmptyDir -DirPath $src
+    }
+}
+
+# 封堵 SGTool.exe 静默自修复的临时下载暂存目录 (%LOCALAPPDATA%\Temp\sgrepairbackup)
+# 实测保留词库同步时 SGTool 仍会尝试将 PinyinUp.exe / SGDownload.exe / crashrpt.exe 暂存至此目录再覆盖修复
+if (Test-Path -LiteralPath $userTmpRepair) {
+    if (-not $DryRun) { & icacls $userTmpRepair /remove:d "*S-1-1-0" /T /Q 2>$null | Out-Null }
+    Clear-TargetPath -Source $userTmpRepair -BackupSubRel 'LocalTemp\sgrepairbackup'
+}
+if (Test-Path -LiteralPath (Split-Path -Parent $userTmpRepair)) {
+    Lock-EmptyDir -DirPath $userTmpRepair
+    if (-not $DryRun) {
+        Write-Host "    [+] 已清理并锁定自修复暂存区: $userTmpRepair" -ForegroundColor Green
     }
 }
 

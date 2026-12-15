@@ -55,12 +55,17 @@ $sgExeDir = Join-Path $sgRoot 'SogouExe'
 $pdRoot   = Join-Path $env:ProgramData 'SogouInput'
 $llRoot      = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY'
 $llUsersRoot = Join-Path $UserProfilePath 'AppData\LocalLow\SogouPY.users'
+$userTmpRepair = Join-Path $UserProfilePath 'AppData\Local\Temp\sgrepairbackup'
 
 # 先统一解除所有目录防写锁与只读属性
-foreach ($lockDir in @($sgComp, $sgExeDir, $sgVerDir, $pdRoot, $llRoot, $llUsersRoot)) {
+foreach ($lockDir in @($sgComp, $sgExeDir, $sgVerDir, $pdRoot, $llRoot, $llUsersRoot, $userTmpRepair)) {
     if ($lockDir -and (Test-Path -LiteralPath $lockDir)) {
         & icacls $lockDir /remove:d "*S-1-1-0" /T /Q 2>$null | Out-Null
     }
+}
+if (Test-Path -LiteralPath $userTmpRepair) {
+    $tmpLeft = Get-ChildItem -LiteralPath $userTmpRepair -Force -ErrorAction SilentlyContinue
+    if (-not $tmpLeft) { Remove-Item -LiteralPath $userTmpRepair -Force -ErrorAction SilentlyContinue }
 }
 $ccUnlock = Join-Path $llRoot 'Components\ComponentConfig.ini'
 if (Test-Path -LiteralPath $ccUnlock) { (Get-Item -LiteralPath $ccUnlock -Force).IsReadOnly = $false }

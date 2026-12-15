@@ -66,7 +66,8 @@ icacls "C:\Program Files (x86)\SogouInput\SogouExe" /grant "*S-1-5-32-544:(OI)(C
 
 `Purify-Sogou.ps1` 通过**双重封堵**彻底解决此陷阱：
 1. 自动遍历 `SogouPY.users\*\env.ini`，同步写入全部 47 项 UTF-16LE 纯净开关（含 `CheckRepairFlag=0`、`CheckRepairTime=2147483647`、`CheckRepairPopTime=2147483647`）；
-2. 对版本根目录自身施加**非继承**写入拒绝规则 `icacls $sgVerDir /deny "*S-1-1-0:(WD,AD,WEA,WA)"`（不加 `(OI)(CI)` 以免影响 `Data\` 等子目录，且显式使用 `WD,AD,WEA,WA` 代替 `(W)`，避免 Windows `icacls` 自动附带 `Deny Synchronize` 导致资源管理器无法打开浏览该目录）。
+2. 对版本根目录自身施加**非继承**写入拒绝规则 `icacls $sgVerDir /deny "*S-1-1-0:(WD,AD,WEA,WA)"`（不加 `(OI)(CI)` 以免影响 `Data\` 等子目录，且显式使用 `WD,AD,WEA,WA` 代替 `(W)`，避免 Windows `icacls` 自动附带 `Deny Synchronize` 导致资源管理器无法打开浏览该目录）；
+3. 清理并写锁 `SGTool.exe` 内置的自修复下载暂存目录 `%LOCALAPPDATA%\Temp\sgrepairbackup`（实机捕获到保留词库同步时，`SGTool.exe` 仍会尝试将 `PinyinUp.exe`、`SGDownload.exe`、`crashrpt.exe` 约 `17.9 MB` 偷偷下到此暂存区再尝试回写），在第一跳即彻底拦截，既防回血又省流量。
 
 ---
 
@@ -94,5 +95,5 @@ icacls "C:\Program Files (x86)\SogouInput\SogouExe" /grant "*S-1-5-32-544:(OI)(C
 
 1. **配置层**：UTF-16LE 双写 `SogouPY\env.ini` 与 `SogouPY.users\*\env.ini` 共 47 项官方开关（含 `EnableComponent=0`、`AutoUpdate=0`、`CheckRepairFlag=0`、`CheckRepairTime=2147483647` 等），并将用户 `ComponentConfig.ini` 全部置 `0` 后设为只读。
 2. **文件层**：物理清除所有具备更新、热更、修复、下载能力的程序（`PinyinUp.exe`、`SogouComMgr.exe`、`SogouImeRepair.exe`、`Install64.exe`、`SGDownload.exe`、`userNetSchedule.exe`、`shiply.dll`、`sogou_torrent.dll`、`SogouExe.exe`、`SogouSvc.exe`）并删除 `SogouSvc` 服务。
-3. **ACL 权限层（无 `Deny Synchronize` 副作用）**：对 `Components\` 根目录、12 个垃圾组件空目录、`SogouExe\`、10 个 `ProgramData` 垃圾目录、两处 `gen_f2_v1_g1`、`Picface`、`Popup` 施加 `icacls /deny "*S-1-1-0:(OI)(CI)(WD,AD,WEA,WA)"`，并对版本根目录施加非继承 `icacls /deny "*S-1-1-0:(WD,AD,WEA,WA)"`——内核级封死一切回写与新建文件，同时完整保留资源管理器与体检脚本的正常目录读取浏览权限。
+3. **ACL 权限层（无 `Deny Synchronize` 副作用）**：对 `Components\` 根目录、12 个垃圾组件空目录、`SogouExe\`、10 个 `ProgramData` 垃圾目录、两处 `gen_f2_v1_g1`、`Picface`、`Popup` 与自修复暂存目录 `%LOCALAPPDATA%\Temp\sgrepairbackup` 施加 `icacls /deny "*S-1-1-0:(OI)(CI)(WD,AD,WEA,WA)"`，并对版本根目录施加非继承 `icacls /deny "*S-1-1-0:(WD,AD,WEA,WA)"`——内核级封死一切回写、暂存与新建文件，同时完整保留资源管理器与体检脚本的正常目录读取浏览权限。
 4. **网络层（可选 `-OfflineMode`）**：默认拦截 `SogouImeBroker.exe` 后台外联、放行 `SGTool.exe` 以保留个人词库云同步；加上 `-OfflineMode` 后同步拦截 `SGTool.exe` 出站流量，实现彻底纯离线运行。
